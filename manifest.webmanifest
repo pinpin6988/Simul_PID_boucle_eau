@@ -1,0 +1,20 @@
+{
+  "name": "Simulateur PID boucle d'eau",
+  "short_name": "Simulateur PID",
+  "description": "Simulateur de régulation PID pour boucle d'eau chaude, avec guide de réglage.",
+  "lang": "fr",
+  "id": "./",
+  "start_url": "./#simulateur",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#121417",
+  "theme_color": "#1b1e23",
+  "categories": ["education", "utilities", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

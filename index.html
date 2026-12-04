@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Simulateur PID boucle d'eau</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1b1e23">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Simulateur PID">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f2ef,#121417);--panel:light-dark(#ffffff,#1b1e23);--ink:light-dark(#16181b,#eceae6);
+--mute:light-dark(#5b6067,#9aa0a8);--line:light-dark(#dcd9d3,#2c3037);--grid:light-dark(#ebe8e3,#23272d);
+--pv:light-dark(#1f8f7b,#3cc3a9);--cv:light-dark(#d98c00,#f7b733);--sp:light-dark(#1d6fc0,#5aa7f0);--band:light-dark(#dbeaf8,#17324a);
+--ref:light-dark(#9ba0a7,#6c727b);--ok:light-dark(#1d7a4d,#4fc08a);--okbg:light-dark(#e3f3ea,#14281d);--bad:light-dark(#c42a1f,#ff7a6e);--tint:light-dark(#eef7f5,#17231f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4vw,44px)}h2{font-size:30px;margin:0 0 10px}h3{font-size:22px;margin:22px 0 6px}
+p{margin:8px 0}a{color:var(--sp)}
+.top{padding:calc(22px + env(safe-area-inset-top)) max(4vw,16px) 0;background:var(--panel);border-bottom:1px solid var(--line)}
+.top p{color:var(--mute);margin:6px 0 14px;max-width:80ch}
+nav{display:flex;gap:4px;overflow-x:auto;max-width:1320px;margin:0 auto}
+nav a{flex:none;padding:12px 16px;min-height:44px;text-decoration:none;color:var(--mute);font-weight:600;border-bottom:3px solid transparent}
+nav a[aria-current=page]{color:var(--ink);border-color:var(--pv)}
+.wrap{max-width:1320px;margin:0 auto}.hd{max-width:1320px;margin:0 auto}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.view{display:none}.view.on{display:block}
+.read{max-width:820px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.fig{position:relative;min-height:440px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}.fig.sm{min-height:360px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-bottom:8px}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:14px}
+.kpi{border-top:1px solid var(--line);padding-top:8px}.kpi b{display:block;font:600 25px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mute)}.kpi small{display:block;font-size:13px}
+.up{color:var(--bad)}.dn{color:var(--ok)}
+.ctl{margin-bottom:12px}.hint{font-size:13px;color:var(--mute);margin:2px 0 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600}
+.num{display:flex;align-items:center;gap:6px;flex:none}.num input{width:100px;min-height:44px;padding:4px 10px;font:600 20px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;text-align:right;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.num input:invalid{border-color:var(--bad)}.u{color:var(--mute);width:2.2em;font-size:14px}
+input[type=range]{width:100%;height:36px;accent-color:var(--pv);margin:0}
+select{font:500 16px Barlow,sans-serif;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:600}.chk input{width:20px;height:20px;accent-color:var(--pv)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:500 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mute)}button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,nav a:focus-visible{outline:3px solid var(--sp);outline-offset:2px}
+.sec{font:600 14px Barlow,sans-serif;color:var(--mute);margin:16px 0 8px;border-top:1px solid var(--line);padding-top:12px}
+details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.msg{margin-top:16px;padding:14px 16px;border-left:4px solid var(--pv);background:var(--panel);border-radius:0 12px 12px 0}.msg p{margin:4px 0}
+.guide{margin-top:16px}.guide .btns button{flex:1 1 180px}
+.note{padding:12px 14px;border-radius:10px;background:var(--tint);margin:12px 0}
+.warn{padding:12px 14px;border-radius:10px;border-left:4px solid var(--bad);background:var(--panel);margin:12px 0}
+.trade{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.res{padding:14px 16px;border-radius:12px;background:var(--okbg);margin-top:12px}.res p{margin:4px 0}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mute);font-weight:600}
+.gl dt{font-weight:700;margin-top:14px;font-size:17px}.gl dd{margin:2px 0 0;color:var(--ink)}
+.gsearch{width:100%;min-height:44px;font:16px Barlow,sans-serif;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+.loop{width:100%;height:auto;display:block;margin:12px 0}
+.steps{counter-reset:s;list-style:none;padding:0}.steps li{counter-increment:s;padding:10px 0 10px 46px;position:relative;border-bottom:1px solid var(--line)}
+.steps li::before{content:counter(s);position:absolute;left:0;top:10px;width:32px;height:32px;border-radius:50%;background:var(--pv);color:#fff;font:700 18px/32px "Barlow Condensed",sans-serif;text-align:center}
+code{font-size:14px;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+@media(max-width:1060px){.main,.trade{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.fig{min-height:360px}.fig.sm{min-height:300px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="hd">
+<h1>Simulateur de régulation PID pour boucle d'eau</h1>
+<p>Testez l'effet d'un réglage P, I, D sur la montée en température d'une boucle d'eau avant de le changer sur l'installation. Le modèle par défaut est calé sur des mesures réelles d'une boucle d'eau chaude chauffée par échangeur.</p>
+<nav aria-label="Onglets">
+<a href="#simulateur" data-v="simulateur">Simulateur</a>
+<a href="#comprendre" data-v="comprendre">Comprendre la régulation</a>
+<a href="#guide" data-v="guide">Guide de réglage</a>
+<a href="#glossaire" data-v="glossaire">Glossaire</a>
+<a href="#modele" data-v="modele">Modèle et hypothèses</a>
+</nav></div></header>
+
+<!-- ================= SIMULATEUR ================= -->
+<section class="view band" id="v-simulateur"><div class="wrap">
+<div class="main">
+<div>
+<div class="card">
+<div class="legend">
+<span><i style="background:var(--pv)"></i>Température mesurée</span>
+<span><i style="background:var(--sp)"></i>Consigne et tolérance</span>
+<span><i style="background:var(--bad)"></i>Dépassement admissible</span>
+<span><i style="background:var(--cv)"></i>Ouverture de vanne (%)</span>
+<span><i style="background:var(--ref)"></i>Référence figée</span>
+</div>
+<div class="fig"><svg id="chart" role="img" aria-label="Température de la boucle et ouverture de la vanne"></svg></div>
+<div class="kpis" id="kpis"></div>
+</div>
+<div class="msg" id="read" aria-live="polite"></div>
+<div class="card guide">
+<h3 style="margin-top:0">Réglage guidé : que voulez-vous améliorer ?</h3>
+<p class="hint">Chaque bouton modifie Kp et Ti dans le bon sens et explique pourquoi. Vous pouvez annuler.</p>
+<div class="btns" id="gbtns">
+<button data-g="dep">Moins de dépassement</button>
+<button data-g="vite">Plus rapide</button>
+<button data-g="osc">Ça oscille</button>
+<button data-g="ecart">N'atteint pas la consigne</button>
+</div>
+<div id="gres"></div>
+</div>
+</div>
+
+<aside class="card" aria-label="Réglages">
+<div class="sec" style="margin-top:0;border:0;padding-top:0">1. Type de boucle</div>
+<select id="loopType" aria-label="Type de boucle"></select>
+<p class="hint" id="loopHint"></p>
+<div class="sec">2. Températures</div>
+<div id="g-temps"></div>
+<div class="sec">3. Régulateur PID</div>
+<div id="g-pid"></div>
+<p class="hint" style="margin-top:0">Réglage conseillé pour cette boucle (méthode SIMC, sans dérivée) :</p>
+<div class="btns" id="simc"><button data-k="2">Prudent</button><button data-k="1">Équilibré</button><button data-k="0.5">Rapide</button></div>
+<div class="sec">4. Objectif</div>
+<div id="g-obj"></div>
+<div class="sec">Comparer</div>
+<div class="btns"><button class="pri" id="freeze">Figer comme référence</button><button id="clear">Effacer la référence</button></div>
+<details style="margin-top:10px"><summary>Paramètres avancés : boucle, vanne, perturbation</summary>
+<div class="sec" style="margin-top:4px">Boucle (procédé)</div><div id="g-proc"></div>
+<div class="sec">Vanne (actionneur)</div><div id="g-act"></div>
+<div class="sec">Perturbation et mesure</div><div id="g-dist"></div>
+</details>
+</aside>
+</div>
+
+<div class="card" style="margin-top:20px">
+<h2>Limiter le dépassement : combien de temps cela coûte</h2>
+<p class="hint">Chaque point est une simulation complète où un seul paramètre varie. Zone verte : dépassement acceptable. Plus le point est bas, plus la température se stabilise vite.</p>
+<div class="btns" style="align-items:center;margin:10px 0">
+<label for="sweep" style="font-weight:600">Paramètre à faire varier</label>
+<select id="sweep" style="width:auto"><option value="kp">Kp</option><option value="ti">Ti</option><option value="td">Td</option></select>
+<button id="opt" class="pri">Chercher le réglage le plus rapide sous la limite</button>
+</div>
+<div class="trade"><div class="fig sm"><svg id="trade" role="img" aria-label="Compromis dépassement et temps de stabilisation"></svg></div><div><div id="tradeTxt"></div><div id="optRes"></div></div></div>
+</div>
+</div></section>
+
+<!-- ================= COMPRENDRE ================= -->
+<section class="view band" id="v-comprendre"><div class="wrap read">
+<h2>Comprendre la régulation en 10 minutes</h2>
+<p><b>Réguler, c'est corriger en permanence une action pour qu'une grandeur reste là où on la veut.</b> Dans une boucle d'eau chaude, on veut une température (la consigne) ; on la mesure avec une sonde ; un régulateur compare les deux et ouvre plus ou moins une vanne qui apporte de la chaleur.</p>
+<svg class="loop" viewBox="0 0 760 250" role="img" aria-label="Schéma d'une boucle de régulation">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="2" style="color:var(--mute)" marker-end="url(#ar)">
+<path d="M70 80H128"/><path d="M190 80H258"/><path d="M398 80H458"/><path d="M598 80H700"/><path d="M650 80V190H160V112"/></g>
+<g font-family="Barlow,sans-serif" font-size="15" text-anchor="middle" fill="currentColor" style="color:var(--ink)">
+<text x="40" y="70">Consigne</text><text x="40" y="88" font-size="13" fill="var(--mute)">ex. 85 °C</text>
+<circle cx="160" cy="80" r="30" fill="var(--panel)" stroke="var(--sp)" stroke-width="2"/><text x="160" y="76">Écart</text><text x="160" y="92" font-size="12">C − M</text>
+<rect x="260" y="50" width="138" height="60" rx="10" fill="var(--panel)" stroke="var(--pv)" stroke-width="2"/><text x="329" y="76">Régulateur</text><text x="329" y="94" font-size="13">P · I · D</text>
+<rect x="460" y="50" width="138" height="60" rx="10" fill="var(--panel)" stroke="var(--cv)" stroke-width="2"/><text x="529" y="76">Vanne + échangeur</text><text x="529" y="94" font-size="13">(actionneur, procédé)</text>
+<text x="724" y="76">Eau</text><text x="724" y="92" font-size="13">chaude</text>
+<text x="420" y="210">Mesure (sonde de température) : on la renvoie au régulateur</text>
+<text x="428" y="40" font-size="13" fill="var(--cv)">ouverture %</text>
+<text x="660" y="140" font-size="13" text-anchor="start" fill="var(--pv)">°C</text>
+</g></svg>
+<p>On parle de <b>boucle fermée</b> parce que l'effet de l'action (la température) revient en permanence corriger l'action (la vanne).</p>
+
+<h3>L'analogie de la douche</h3>
+<p>Vous réglez une douche : l'eau sort froide, vous tournez le mitigeur vers le chaud. Rien ne se passe pendant quelques secondes : c'est le <b>temps mort</b>, le temps que l'eau chaude parcoure le tuyau. Puis la température monte progressivement : c'est l'<b>inertie</b>. Si vous tournez encore pendant le temps mort, vous vous brûlez ensuite : c'est le <b>dépassement</b>. Vous corrigez vers le froid, trop fort, et vous grelottez : ce sont les <b>oscillations</b>.</p>
+<p>Un régulateur fait exactement la même chose, en mieux s'il est bien réglé. Tout l'art du réglage est de réagir assez fort pour être rapide, sans s'impatienter pendant le temps mort.</p>
+
+<h3>Les trois actions du PID</h3>
+<table><thead><tr><th>Action</th><th>Ce qu'elle fait</th><th>Dans la douche</th><th>Si on en met trop</th></tr></thead><tbody>
+<tr><td><b>P</b>, proportionnelle (Kp)</td><td>Ouvre la vanne en proportion de l'écart actuel.</td><td>Plus c'est froid, plus je tourne.</td><td>Dépassement, oscillations.</td></tr>
+<tr><td><b>I</b>, intégrale (Ti, en s)</td><td>Accumule l'écart dans le temps et continue d'ouvrir tant que la consigne n'est pas atteinte.</td><td>C'est encore un peu froid depuis un moment : je tourne encore un peu.</td><td>Ti trop court : dépassement important, oscillations lentes.</td></tr>
+<tr><td><b>D</b>, dérivée (Td, en s)</td><td>Réagit à la vitesse de variation, anticipe.</td><td>Ça chauffe vite : je ralentis avant d'arriver.</td><td>Vanne agitée, très sensible au bruit de la sonde.</td></tr>
+</tbody></table>
+<p>Attention au sens de Ti : <b>plus Ti est petit, plus l'action intégrale est forte</b>. Ti = 0 désactive l'intégrale dans ce simulateur.</p>
+
+<h3>Pourquoi P seul ne suffit pas</h3>
+<p>Avec l'action proportionnelle seule, la vanne n'est ouverte que s'il reste un écart. La température se stabilise donc toujours un peu sous la consigne : c'est l'<b>écart statique</b>. L'action intégrale l'efface, c'est pour cela que presque toutes les boucles d'eau utilisent un PI.</p>
+
+<h3>Pourquoi la dérivée est rare sur l'eau</h3>
+<p>Les sondes de température sont souvent un peu bruitées et les boucles d'eau sont surtout freinées par le temps mort. La dérivée amplifie le bruit et aide peu contre un temps mort. Un PI bien réglé suffit dans la grande majorité des cas ; Td reste à 0.</p>
+
+<h3>Les limites physiques</h3>
+<p><b>La saturation</b> : une vanne ne s'ouvre pas à plus de 100 %. Si l'échangeur n'a pas assez de puissance, la consigne est inatteignable, quel que soit le réglage. Le simulateur l'indique.</p>
+<p><b>La vitesse de la vanne</b> : un servomoteur met souvent 30 à 120 s pour faire 0 → 100 %. Le régulateur peut demander plus vite, la vanne ne suit pas.</p>
+<p><b>L'emballement de l'intégrale</b> (windup) : pendant que la vanne est bloquée à 100 %, une intégrale non protégée continue de grossir, puis provoque un gros dépassement. Les régulateurs industriels la bloquent (anti-emballement) ; le simulateur aussi.</p>
+
+<h3>Ce qu'on regarde sur une courbe</h3>
+<ul>
+<li><b>Temps pour atteindre la consigne</b> : la rapidité.</li>
+<li><b>Dépassement</b> : de combien on passe au-dessus de la consigne.</li>
+<li><b>Temps de stabilisation</b> : quand la température reste durablement dans la tolérance.</li>
+<li><b>Écart final</b> : l'erreur qui reste à la fin.</li>
+</ul>
+<p>Rapidité et dépassement s'opposent : aller plus vite coûte presque toujours un peu de dépassement. Le graphique de compromis du simulateur montre ce prix.</p>
+<div class="note">Passez ensuite au <a href="#guide">Guide de réglage</a> pour une méthode pas à pas, ou ouvrez le <a href="#glossaire">Glossaire</a> pour un terme.</div>
+</div></section>
+
+<!-- ================= GUIDE ================= -->
+<section class="view band" id="v-guide"><div class="wrap read">
+<h2>Régler une boucle d'eau pas à pas</h2>
+<p><b>Méthode recommandée : partir d'un PI prudent, accélérer par petites touches, et valider chaque changement sur l'installation.</b></p>
+<ol class="steps">
+<li><b>Décrire la boucle.</b> Dans le simulateur, choisissez le type de boucle le plus proche, puis ajustez la température d'entrée, la consigne et la température maximale atteignable vanne ouverte. Si possible, relevez une courbe réelle pour vérifier le temps mort et la vitesse de montée (voir étape 7).</li>
+<li><b>Vérifier que la consigne est atteignable.</b> Si la température maximale vanne ouverte est sous la consigne, aucun réglage n'y arrivera : c'est un problème de puissance (débit ou température du fluide chauffant, encrassement), pas de régulation.</li>
+<li><b>Partir du réglage « Prudent ».</b> Le bouton applique la méthode SIMC (variante pour boucles à fort temps mort) : Kp et Ti sont calculés à partir du temps mort, de l'inertie et du gain de la boucle. Td = 0. C'est un point de départ, pas un réglage garanti.</li>
+<li><b>Fixer l'objectif.</b> Renseignez le dépassement acceptable (ex. 1 à 2 °C pour de l'eau sanitaire ou de procédé) et la tolérance.</li>
+<li><b>Accélérer si besoin.</b> Passez à « Équilibré », ou utilisez « Plus rapide » dans le réglage guidé, tant que le dépassement reste dans l'objectif.</li>
+<li><b>Chercher le compromis.</b> Le graphique de compromis et le bouton « Chercher le réglage le plus rapide » donnent le meilleur réglage sous votre limite de dépassement, pour ce modèle.</li>
+<li><b>Transposer sur site avec prudence.</b> Changez un seul paramètre à la fois, d'au plus 20 à 30 %, observez au moins deux ou trois montées, et gardez trace des anciennes valeurs.</li>
+</ol>
+<h3>Symptômes et remèdes</h3>
+<table><thead><tr><th>Ce que vous voyez</th><th>Cause probable</th><th>Remède</th></tr></thead><tbody>
+<tr><td>Dépassement trop grand</td><td>Kp trop fort ou Ti trop court</td><td>Baisser Kp de 20 % ou allonger Ti de 25 %</td></tr>
+<tr><td>Oscillations qui durent</td><td>Réglage trop nerveux face au temps mort</td><td>Baisser Kp nettement (−40 %) et allonger Ti</td></tr>
+<tr><td>Montée lente, sans dépassement</td><td>Réglage trop mou</td><td>Augmenter Kp de 20 % ou raccourcir Ti</td></tr>
+<tr><td>Reste sous la consigne, stable</td><td>Pas d'intégrale (Ti = 0) ou intégrale très lente</td><td>Activer l'intégrale, raccourcir Ti</td></tr>
+<tr><td>Reste sous la consigne, vanne à 100 %</td><td>Puissance insuffisante</td><td>Aucun réglage n'aide : vérifier le fluide chauffant</td></tr>
+<tr><td>Vanne qui « tremble »</td><td>Dérivée avec sonde bruitée, ou Kp très fort</td><td>Td = 0, baisser Kp</td></tr>
+<tr><td>Pic puis creux profond au démarrage</td><td>La vanne s'ouvre pendant le temps mort puis se referme brutalement</td><td>Baisser Kp, rampe d'ouverture plus lente, Ti un peu plus long</td></tr>
+</tbody></table>
+<h3>Ordres de grandeur pour l'eau</h3>
+<table><thead><tr><th>Type de boucle</th><th>Temps mort</th><th>Inertie</th><th>Point de départ</th></tr></thead><tbody>
+<tr><td>Échangeur à plaques, sonde proche</td><td>5 à 15 s</td><td>5 à 20 s</td><td>Kp faible, Ti 10 à 40 s</td></tr>
+<tr><td>Échangeur sur eau surchauffée (mesuré)</td><td>≈ 30 s</td><td>≈ 10 s</td><td>Kp ≈ 1,5, Ti ≈ 45 s en place</td></tr>
+<tr><td>Vanne 3 voies sur réseau de chauffage</td><td>15 à 60 s</td><td>1 à 5 min</td><td>Ti 60 à 300 s</td></tr>
+<tr><td>Ballon, bâche, grand volume</td><td>30 à 120 s</td><td>10 min et plus</td><td>Ti plusieurs minutes</td></tr>
+</tbody></table>
+<p class="hint">Sauf la ligne « mesuré », ce sont des ordres de grandeur courants, à vérifier sur votre installation.</p>
+<div class="warn"><b>Unités : vérifiez votre régulateur.</b> Selon les fabricants, l'action intégrale s'exprime en temps (secondes ou minutes) ou en gain (répétitions par minute, 1/s), et Kp peut être remplacé par une bande proportionnelle en % (BP ≈ 100 / Kp). Un même chiffre peut donc signifier des réglages très différents.</div>
+</div></section>
+
+<!-- ================= GLOSSAIRE ================= -->
+<section class="view band" id="v-glossaire"><div class="wrap read">
+<h2>Glossaire</h2>
+<input class="gsearch" id="gq" type="search" placeholder="Rechercher un terme…" aria-label="Rechercher dans le glossaire">
+<dl class="gl" id="gl"></dl>
+</div></section>
+
+<!-- ================= MODELE ================= -->
+<section class="view band" id="v-modele"><div class="wrap read">
+<h2>Modèle et hypothèses</h2>
+<p><b>Le simulateur représente une boucle d'eau par un temps mort, une inertie du premier ordre et une courbe d'efficacité de la vanne.</b> C'est un modèle simple, suffisant pour comparer des réglages, pas pour prédire la température au dixième de degré.</p>
+<h3>Équations</h3>
+<p>Température visée par la boucle pour une ouverture u (en %) :</p>
+<p><code>T_cible(u) = T_entrée + (T_max − T_entrée) × f(u) − perturbation</code></p>
+<p>La mesure suit cette cible avec un retard θ (temps mort) puis une inertie τ (constante de temps) :</p>
+<p><code>τ × dT/dt = T_cible(u(t − θ)) − T</code></p>
+<p>Courbe de vanne f(u), entre 0 et 1 :</p>
+<ul><li><b>Calée sur mesures</b> : f(u) = (1 − e^(−u/30,5)) / (1 − e^(−100/30,5)). La température monte vite aux petites ouvertures puis plafonne.</li>
+<li><b>Linéaire</b> : f(u) = u / 100.</li>
+<li><b>Égal pourcentage</b> : f(u) = (30^(u/100) − 1) / 29. Peu d'effet aux petites ouvertures.</li></ul>
+<h3>Régulateur</h3>
+<p>PID en forme standard (ISA) : <code>u = Kp × (e + (1/Ti) ∫e dt + Td × dé/dt)</code>, avec e = consigne − mesure. La dérivée porte sur la mesure, filtrée (N = 10). La sortie démarre à l'ouverture initiale, reste entre 0 et 100 % et ne varie pas plus vite que les vitesses d'ouverture et de fermeture. L'intégrale est figée quand la sortie est bloquée (anti-emballement). Pas de calcul : 0,5 s.</p>
+<h3>D'où viennent les valeurs par défaut</h3>
+<p>Le type de boucle « Échangeur sur eau surchauffée » est calé sur 227 montées en température enregistrées à la seconde sur une boucle d'eau chaude réelle (régulateur en Kp 1,5, Ti ≈ 45 s, Td 0) :</p>
+<table><thead><tr><th>Grandeur</th><th>Valeur retenue</th></tr></thead><tbody>
+<tr><td>Temps mort θ</td><td>30 s</td></tr><tr><td>Inertie τ</td><td>10 s</td></tr>
+<tr><td>Courbe de vanne</td><td>calée (constante 30,5 %)</td></tr>
+<tr><td>Vitesse d'ouverture / fermeture de la sortie</td><td>2 %/s / 5 %/s</td></tr>
+<tr><td>Ouverture au démarrage</td><td>10 %</td></tr>
+<tr><td>Température max vanne ouverte</td><td>74 à 80 °C selon les jours (eau entrée ≈ 20 °C)</td></tr>
+</tbody></table>
+<p>Rejoué avec le réglage en place, ce modèle retrouve la température de fin de montée à moins de 1 °C près, mais il lisse le premier pic (≈ 73 °C au lieu de 78 °C) et le creux qui suit. Le simulateur propose par défaut une température max de 95 °C pour que la consigne soit atteignable ; mettez 78 °C pour retrouver l'installation mesurée.</p>
+<p>Les autres types de boucle utilisent des ordres de grandeur courants, non mesurés.</p>
+<h3>Limites</h3>
+<ul><li>Un seul temps mort et une seule inertie : les boucles à plusieurs volumes en série sont approchées.</li>
+<li>La chaleur stockée dans l'échangeur au démarrage n'est pas représentée : les pics réels peuvent être plus marqués.</li>
+<li>Débit d'eau supposé constant ; une variation de débit se simule avec la perturbation.</li>
+<li>Toute conclusion se valide sur l'installation, par petits changements.</li></ul>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const DT=0.5;
+/* ---------- tabs ---------- */
+const VIEWS=['simulateur','comprendre','guide','glossaire','modele'];
+function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'simulateur';
+ for(const x of VIEWS){$('v-'+x).classList.toggle('on',x===v)}
+ document.querySelectorAll('nav a').forEach(a=>{if(a.dataset.v===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ if(v==='simulateur')requestAnimationFrame(redraw)}
+window.addEventListener('hashchange',route);
+
+/* ---------- loop types ---------- */
+const LOOPS=[
+ {n:'Échangeur sur eau surchauffée (calé sur mesures)',h:'Valeurs mesurées sur une boucle réelle : temps mort 30 s, inertie 10 s, vanne rapide aux petites ouvertures. Température max mesurée 74 à 80 °C ; 95 °C par défaut pour que 85 °C soit atteignable.',th:30,tau:10,car:'exp',up:2,dn:5,u0:10,tmax:95},
+ {n:'Échangeur à plaques, sonde proche',h:'Ordre de grandeur courant : boucle rapide, peu de temps mort.',th:8,tau:8,car:'lin',up:2,dn:5,u0:0,tmax:95},
+ {n:'Vanne 3 voies sur réseau de chauffage',h:'Ordre de grandeur courant : vanne lente (≈ 120 s de course), inertie de quelques minutes.',th:40,tau:180,car:'egal',up:0.8,dn:0.8,u0:0,tmax:90},
+ {n:'Ballon ou grand volume',h:'Ordre de grandeur courant : très forte inertie, réglages lents.',th:60,tau:900,car:'lin',up:1,dn:1,u0:0,tmax:90},
+ {n:'Personnalisé',h:'Réglez vous-même les paramètres avancés.',custom:true}];
+$('loopType').innerHTML=LOOPS.map((l,i)=>`<option value="${i}">${l.n}</option>`).join('');
+
+/* ---------- parameters ---------- */
+const S={t0:20,sp:85,kp:1.5,ti:45,td:0,lim:2,tol:0.5,tmax:95,th:30,tau:10,car:'exp',up:2,dn:5,u0:10,dur:600,dOn:false,dT:300,dA:8,noise:0};
+const cube=(max,dec)=>({val:p=>{const x=p/1000;return +(Math.sign(x)*max*Math.abs(x)**3).toFixed(dec)},pos:v=>Math.round(Math.sign(v)*1000*Math.cbrt(Math.abs(v)/max))});
+const linr=(a,b,dec)=>({val:p=>+(a+(b-a)*p/1000).toFixed(dec),pos:v=>Math.round((v-a)/(b-a)*1000)});
+const F={
+ t0:{g:'temps',l:'Température d\'entrée (eau froide)',u:'°C',min:0,max:150,st:0.5,sl:linr(0,150,1),h:'Température de la boucle au démarrage.'},
+ sp:{g:'temps',l:'Consigne',u:'°C',min:0,max:150,st:0.5,sl:linr(0,150,1),h:'Température à atteindre et à tenir.'},
+ tmax:{g:'temps',l:'Température max (vanne 100 %)',u:'°C',min:1,max:200,st:0.5,sl:linr(0,200,1),h:'Ce que la boucle atteint vanne grande ouverte, une fois stabilisée.'},
+ kp:{g:'pid',l:'Gain Kp',u:'×',min:-999,max:999,st:0.01,sl:cube(999,2),h:'Force de réaction à l\'écart. Curseur plus fin près de 0.'},
+ ti:{g:'pid',l:'Temps intégral Ti',u:'s',min:0,max:9999,st:0.1,sl:cube(9999,1),h:'Plus petit = intégrale plus forte. 0 = désactivée.'},
+ td:{g:'pid',l:'Temps dérivé Td',u:'s',min:0,max:999,st:0.1,sl:cube(999,1),h:'Souvent 0 pour l\'eau.'},
+ lim:{g:'obj',l:'Dépassement admissible',u:'°C',min:0,max:50,st:0.1,h:'Pic accepté au-dessus de la consigne.'},
+ tol:{g:'obj',l:'Tolérance',u:'± °C',min:0.05,max:10,st:0.05,h:'Bande où la consigne est considérée atteinte.'},
+ th:{g:'proc',l:'Temps mort θ',u:'s',min:0,max:900,st:1,h:'Délai avant que la sonde réagisse (transport de l\'eau).'},
+ tau:{g:'proc',l:'Inertie τ (constante de temps)',u:'s',min:1,max:5000,st:1,h:'Temps pour faire 63 % du chemin une fois la réaction commencée.'},
+ dur:{g:'proc',l:'Durée simulée',u:'s',min:60,max:20000,st:10,h:'Durée de la montée (ex. durée d\'un puisage).'},
+ up:{g:'act',l:'Vitesse d\'ouverture max',u:'%/s',min:0,max:100,st:0.1,h:'0 = illimitée. 100/course (s) pour un servomoteur.'},
+ dn:{g:'act',l:'Vitesse de fermeture max',u:'%/s',min:0,max:100,st:0.1,h:'0 = illimitée.'},
+ u0:{g:'act',l:'Ouverture au démarrage',u:'%',min:0,max:100,st:1,h:'Ouverture de la vanne à t = 0.'},
+ dT:{g:'dist',l:'Instant de la perturbation',u:'s',min:0,max:20000,st:5,h:'Moment où la puissance disponible baisse.'},
+ dA:{g:'dist',l:'Baisse de température max',u:'°C',min:-100,max:100,st:0.5,h:'Ex. hausse du débit puisé ou du froid à réchauffer.'},
+ noise:{g:'dist',l:'Bruit de la sonde',u:'± °C',min:0,max:5,st:0.05,h:'Fluctuation de la mesure (aléatoire, reproductible).'}};
+const GRP={temps:'g-temps',pid:'g-pid',obj:'g-obj',proc:'g-proc',act:'g-act',dist:'g-dist'};
+$('g-proc').insertAdjacentHTML('beforeend',`<div class="ctl"><div class="row"><label for="car">Courbe de la vanne</label></div><select id="car"><option value="exp">Calée sur mesures (rapide au début)</option><option value="lin">Linéaire</option><option value="egal">Égal pourcentage</option></select><p class="hint">Comment la température répond à l'ouverture.</p></div>`);
+$('g-dist').insertAdjacentHTML('beforeend',`<label class="chk"><input type="checkbox" id="dOn"> Ajouter une perturbation</label>`);
+for(const k in F){const f=F[k];$(GRP[f.g]).insertAdjacentHTML('beforeend',`<div class="ctl"><div class="row"><label for="${k}n">${f.l}</label><span class="num"><input type="number" id="${k}n" min="${f.min}" max="${f.max}" step="${f.st}" inputmode="decimal"><span class="u">${f.u}</span></span></div>${f.sl?`<input type="range" id="${k}" min="${k==='kp'?-1000:0}" max="1000" step="1" aria-label="${f.l}, curseur">`:''}<p class="hint">${f.h}</p></div>`)}
+
+/* ---------- model ---------- */
+const C_EXP=30.5,NORM=1-Math.exp(-100/C_EXP);
+function fv(u,car){u=Math.min(100,Math.max(0,u));return car==='lin'?u/100:car==='egal'?(Math.pow(30,u/100)-1)/29:(1-Math.exp(-u/C_EXP))/NORM}
+function dfv(u,car){const h=0.5;return (fv(u+h,car)-fv(u-h,car))/(2*h)}
+function rng(seed){return()=>{seed=(seed*16807)%2147483647;return seed/2147483647}}
+function sim(p){
+ const n=Math.round(p.dur/DT),nd=Math.round(p.th/DT),A=p.tmax-p.t0,N=10,r=rng(11),buf=Array(nd).fill(0),o=new Array(n+1);
+ const up=p.up>0?p.up*DT:1e9,dn=p.dn>0?p.dn*DT:1e9;
+ let y=p.t0,I=0,D=0,mp=p.t0,u=Math.min(100,Math.max(0,p.u0));
+ for(let k=0;k<=n;k++){
+  const t=k*DT,m=y+(p.noise>0?(r()+r()+r()-1.5)*p.noise*1.15:0),e=p.sp-m;
+  if(k>0){
+   D=p.td>0?(p.td/(p.td+N*DT))*D-(p.kp*p.td*N/(p.td+N*DT))*(m-mp):0;
+   const Ic=p.ti>0?I+p.kp*DT/p.ti*e:I,v=p.kp*e+Ic+D;
+   const lo=Math.max(0,u-dn),hi=Math.min(100,u+up),w=Math.min(hi,Math.max(lo,v));
+   if(w===v)I=Ic;u=w;
+  }
+  mp=m;o[k]=[t,m,u];
+  buf.push(u);const ud=buf.shift();
+  const dist=p.dOn&&t>=p.dT?p.dA:0;
+  y+=DT/p.tau*(p.t0+A*fv(ud,p.car)-dist-y);
+ }return o}
+function metrics(o,p){
+ const s=Math.sign(p.sp-p.t0)||1,T=o[o.length-1][0],lim=p.dOn?Math.min(p.dT,T):T;let pk=0,tpk=0,tr=null,last=-1,sat=0;
+ for(const [t,y,u] of o){if(t>lim)break;const d=s*(y-p.sp);if(d>pk){pk=d;tpk=t}if(tr===null&&d>=-p.tol)tr=t;if(Math.abs(y-p.sp)>p.tol)last=t;if(u>=99.9||u<=0.1)sat+=DT}
+ // first peak and drop after it
+ const half=p.t0+0.5*(p.sp-p.t0);let i=0;while(i<o.length&&s*(o[i][1]-half)<0)i++;
+ let ip=i;while(ip+1<o.length&&s*(o[ip+1][1]-o[ip][1])>=0)ip++;
+ let mn=o[ip]?o[ip][1]:p.t0;for(let j=ip;j<Math.min(o.length,ip+Math.round(300/DT));j++)mn=s>0?Math.min(mn,o[j][1]):Math.max(mn,o[j][1]);
+ const drop=o[ip]&&s*(p.sp-mn)>p.tol?s*(o[ip][1]-mn):0;
+ const tail=o.filter(r=>r[0]>lim-30&&r[0]<=lim),yf=tail.reduce((a,r)=>a+r[1],0)/Math.max(1,tail.length);
+ let ddrop=0;if(p.dOn)for(const [t,y] of o)if(t>=p.dT)ddrop=Math.max(ddrop,s*(p.sp-y));
+ return{os:pk,tpk,tr,ts:last<0?0:(last>=lim-DT?null:last+DT),err:p.sp-yf,sat,drop,s,ddrop}}
+function tmin(p){const s=Math.sign(p.sp-p.t0)||1,goal=p.sp-s*p.tol,lim=s>0?p.tmax:p.t0;
+ if(s*(goal-p.t0)<=0)return 0;if(s<0)return null;if(lim<=goal)return null;return p.th+p.tau*Math.log((lim-p.t0)/(lim-goal))}
+function uss(p){let lo=0,hi=100;const tgt=(p.sp-p.t0)/(p.tmax-p.t0);if(!(tgt>0&&tgt<1))return null;for(let k=0;k<40;k++){const m=(lo+hi)/2;fv(m,p.car)<tgt?lo=m:hi=m}return (lo+hi)/2}
+
+/* ---------- format ---------- */
+const f1=(v,d=1)=>(Math.abs(v)<0.5*10**-d?0:v).toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fs=v=>v===null?'—':v>=600?f1(v/60,1)+' min':f1(v,0)+' s';
+const tx=(x,y,t,a='start',c='var(--mute)',w='400')=>`<text x="${x}" y="${y}" text-anchor="${a}" font-size="12" font-weight="${w}" fill="${c}">${t}</text>`;
+let ref=null,refS=null,hist=[];
+
+/* ---------- main chart ---------- */
+function drawMain(o,m){
+ const s=$('chart'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+ const T=o[o.length-1][0],small=W<520,L=small?34:44,R=small?10:16,top=10,gap=26,h1=(H-top-gap-26)*0.68,h2=(H-top-gap-26)-h1,y2=top+h1+gap;
+ const vals=o.map(r=>r[1]).concat(ref?ref.filter(r=>r[0]<=T).map(r=>r[1]):[],[S.sp+S.lim,S.t0,S.sp]);
+ const vmax=Math.max(...vals),vmin=Math.min(...vals),span=Math.max(5,vmax-vmin),stp=span>60?20:span>25?10:span>10?5:2;
+ const ymax=Math.ceil((vmax+span*0.04)/stp)*stp,ymin=Math.floor((vmin-span*0.04)/stp)*stp;
+ const X=t=>L+(t/T)*(W-L-R),Y=v=>top+h1-(v-ymin)/(ymax-ymin)*h1,U=v=>y2+h2-v/100*h2;
+ const path=(a,i,f)=>{let d='',st=Math.max(1,Math.round(a.length/(W*1.5)));for(let k=0;k<a.length;k+=st){if(a[k][0]>T)break;d+=(d?'L':'M')+X(a[k][0]).toFixed(1)+' '+f(a[k][i]).toFixed(1)}return d};
+ let g='';
+ for(let v=ymin;v<=ymax+1e-9;v+=stp)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/>`+tx(L-6,Y(v)+4,v,'end');
+ for(const v of [0,50,100])g+=`<line x1="${L}" x2="${W-R}" y1="${U(v)}" y2="${U(v)}" stroke="var(--grid)"/>`+tx(L-6,U(v)+4,v,'end');
+ const tk=[10,20,30,60,120,300,600,1200,1800,3600].find(x=>T/x<=(small?4:8))||7200;for(let t=0;t<=T+1e-9;t+=tk)g+=tx(X(t),H-6,(T>=1200?f1(t/60,0):f1(t,0))+(t+tk>T?(T>=1200?' min':' s'):''),'middle');
+ g+=tx(L+4,top+12,'°C')+tx(L+4,y2-6,'Vanne %');
+ g+=`<rect x="${L}" width="${W-L-R}" y="${Y(S.sp+S.tol)}" height="${Math.max(1,Y(S.sp-S.tol)-Y(S.sp+S.tol))}" fill="var(--band)"/><line x1="${L}" x2="${W-R}" y1="${Y(S.sp)}" y2="${Y(S.sp)}" stroke="var(--sp)" stroke-width="2"/>`;
+ const yl=Y(S.sp+m.s*S.lim);g+=`<line x1="${L}" x2="${W-R}" y1="${yl}" y2="${yl}" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="7 5"/>`+tx(W-R-4,yl+(m.s>0?-6:14),'limite '+(m.s>0?'+':'−')+f1(S.lim)+' °C','end','var(--bad)','600');
+ if(S.tmax<ymax&&S.tmax>ymin)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(S.tmax)}" y2="${Y(S.tmax)}" stroke="var(--mute)" stroke-dasharray="2 4"/>`+tx(W-R-4,Y(S.tmax)+14,'max vanne ouverte','end');
+ if(S.dOn&&S.dT<T)g+=`<line x1="${X(S.dT)}" x2="${X(S.dT)}" y1="${top}" y2="${y2+h2}" stroke="var(--mute)" stroke-dasharray="2 4"/>`+tx(X(S.dT)+5,top+h1-6,'perturbation');
+ if(ref)g+=`<path d="${path(ref,1,Y)}" fill="none" stroke="var(--ref)" stroke-width="2" stroke-dasharray="6 5"/><path d="${path(ref,2,U)}" fill="none" stroke="var(--ref)" stroke-width="1.4" stroke-dasharray="6 5"/>`;
+ g+=`<path d="${path(o,2,U)} L${X(T)} ${U(0)} L${X(0)} ${U(0)}Z" fill="var(--cv)" opacity=".13"/><path d="${path(o,2,U)}" fill="none" stroke="var(--cv)" stroke-width="1.8"/>`;
+ g+=`<path d="${path(o,1,Y)}" fill="none" stroke="var(--pv)" stroke-width="2.8" stroke-linejoin="round"/>`;
+ const mark=(t,lab,row)=>{if(t===null||t<=0)return'';const x=X(t),r=x>W*0.72;return`<line x1="${x}" x2="${x}" y1="${top}" y2="${top+h1}" stroke="var(--mute)" stroke-dasharray="2 4"/>`+tx(x+(r?-5:5),top+h1-22-row*16,lab,r?'end':'start','var(--ink)','600')};
+ g+=mark(m.tr,'atteinte '+fs(m.tr),1);if(m.ts!==null&&(m.tr===null||m.ts-m.tr>T*0.06))g+=mark(m.ts,'stable '+fs(m.ts),0);
+ if(m.os>0.05){const px=X(m.tpk),py=Y(S.sp+m.s*m.os),over=m.os>S.lim,r=px>W*0.72;g+=`<circle cx="${px}" cy="${py}" r="5" fill="${over?'var(--bad)':'var(--ok)'}" stroke="var(--panel)" stroke-width="2"/>`+tx(px+(r?-8:8),py-8,'pic +'+f1(m.os)+' °C',r?'end':'start',over?'var(--bad)':'var(--ok)','700')}
+ s.innerHTML=g}
+
+function kpis(m){
+ const rm=ref?metrics(ref,refS):null,ok=m.os<=S.lim+1e-9;
+ const cell=(lab,v,fmt,rv,extra='')=>{let d=extra;if(!d&&rm&&v!==null&&rv!==null&&rv!==undefined){const df=v-rv;d=Math.abs(df)<0.05?'<small style="color:var(--mute)">= réf.</small>':`<small class="${df<0?'dn':'up'}">${df>0?'▲':'▼'} ${fmt(Math.abs(df))} vs réf.</small>`}
+  return`<div class="kpi"><b>${v===null?'jamais':fmt(v)}</b><span>${lab}</span>${d}</div>`};
+ $('kpis').innerHTML=cell('Dépassement',m.os,v=>f1(v)+' °C',rm&&rm.os,`<small class="${ok?'dn':'up'}">${ok?'✓ dans l\'objectif':'✗ au-delà de l\'objectif'}</small>`)
+ +cell('Consigne atteinte après',m.tr,fs,rm&&rm.tr)+cell('Stable après',m.ts,fs,rm&&rm.ts)
+ +cell('Chute après le 1er pic',m.drop,v=>f1(v)+' °C',rm&&rm.drop)+cell('Écart final',Math.abs(m.err),v=>f1(v)+' °C',rm&&Math.abs(rm.err))
+ +cell('Vanne en butée',m.sat,v=>fs(v),rm&&rm.sat)}
+
+function readout(m){
+ const msg=[],tm=tmin(S);
+ if(S.tmax<=S.t0)msg.push('<b>Paramètres incohérents</b> : la température max vanne ouverte doit dépasser la température d\'entrée.');
+ else if(S.sp>=S.tmax)msg.push(`<b>Consigne inatteignable</b> : vanne grande ouverte, la boucle plafonne à ${f1(S.tmax)} °C. Aucun réglage n'y changera rien : il manque de la puissance (débit ou température du fluide chauffant, encrassement).`);
+ else if(S.sp<=S.t0)msg.push('<b>Consigne sous la température d\'entrée</b> : la vanne reste fermée, rien à chauffer.');
+ else if(S.kp<0)msg.push('<b>Kp négatif = sens d\'action inversé</b> : la vanne se ferme quand l\'eau est trop froide. Ce sens sert pour un refroidissement.');
+ else if(S.kp===0)msg.push('<b>Kp = 0</b> : en forme standard, Kp multiplie aussi I et D, le régulateur ne fait plus rien.');
+ else{
+  if(m.tr===null)msg.push(S.ti===0?`<b>Consigne jamais atteinte</b> : sans intégrale il reste un écart de ${f1(Math.abs(m.err))} °C. Mettez une valeur dans Ti.`:'<b>Consigne pas atteinte pendant la durée simulée</b> : réglage trop lent. Raccourcissez Ti ou augmentez Kp.');
+  else if(m.os>S.lim)msg.push(`<b>Dépassement de ${f1(m.os)} °C</b>, au-delà des ${f1(S.lim)} °C acceptés. Essayez « Moins de dépassement » ci-dessous.`);
+  else msg.push(`<b>Objectif respecté</b> : pic de ${f1(m.os)} °C, consigne atteinte en ${fs(m.tr)}, stable en ${fs(m.ts)}.`);
+  if(m.ts===null&&m.tr!==null)msg.push('La température ne se stabilise pas : la boucle oscille. Le réglage est trop nerveux pour ce temps mort.');
+  if(m.drop>Math.max(3,0.1*(S.sp-S.t0)))msg.push(`Après le premier pic, la température retombe de ${f1(m.drop)} °C : la vanne s'est ouverte pendant le temps mort puis s'est refermée brutalement. Un Kp plus faible ou une ouverture plus lente adoucit ce creux.`);
+  if(S.td>0&&S.noise>0.1)msg.push('La dérivée amplifie le bruit de la sonde : la vanne s\'agite. Sur l\'eau, Td = 0 suffit le plus souvent.');
+  if(tm!==null)msg.push(`<span style="color:var(--mute)">Limite physique : même vanne grande ouverte dès le départ, la consigne ne peut pas être atteinte avant ${fs(tm)}.</span>`);
+  if(S.dOn)msg.push(`<span style="color:var(--mute)">Perturbation : la température descend jusqu'à ${f1(m.ddrop)} °C sous la consigne avant d'être rattrapée.</span>`);
+ }
+ $('read').innerHTML='<h3 style="margin-top:0">Lecture de la courbe</h3>'+msg.map(x=>`<p>${x}</p>`).join('')}
+
+/* ---------- trade-off & optimisation ---------- */
+const NAMES={kp:'Kp',ti:'Ti',td:'Td'},UN={kp:'',ti:' s',td:' s'};
+function sweepVals(k){const base=k==='kp'?Math.max(0.05,Math.abs(S.kp)||1):k==='ti'?Math.max(5,S.ti||45):0;
+ if(k==='td')return Array.from({length:21},(_,i)=>+(i*Math.max(1,S.th/10)).toFixed(1));
+ return Array.from({length:25},(_,i)=>+(base*Math.pow(16,(i-12)/12)).toFixed(k==='kp'?3:1))}
+let best=null,optBest=null;
+function drawTrade(){
+ const k=$('sweep').value,vs=[...new Set(sweepVals(k).concat([S[k]]))].filter(v=>!(k==='kp'&&v<=0)).sort((a,b)=>a-b);
+ const T=S.dOn?Math.min(S.dT,S.dur):S.dur,pts=vs.map(v=>{const p={...S,[k]:v,noise:0},m=metrics(sim(p),p);return{v,os:m.os,ts:m.ts,tr:m.tr,cur:v===S[k]}});
+ best=null;for(const p of pts)if(p.ts!==null&&p.tr!==null&&p.os<=S.lim+1e-9&&(!best||p.ts<best.ts))best=p;
+ const cur=pts.find(p=>p.cur),tm=tmin(S),s=$('trade'),W=s.clientWidth,H=s.clientHeight;
+ if(W){const small=W<520,L=small?40:52,R=14,top=30,B=34,ph=H-top-B,xmax=Math.max(S.lim*2.2,...pts.map(p=>p.os))*1.08||1;
+  const X=v=>L+v/xmax*(W-L-R),Y=v=>top+ph-(v===null?T:Math.min(v,T))/T*ph;
+  let g=`<rect x="${L}" y="${top}" width="${Math.max(0,X(S.lim)-L)}" height="${ph}" fill="var(--okbg)"/>`;
+  const ty=[10,20,30,60,120,300,600,1200,1800,3600].find(x=>T/x<=5)||7200;for(let t=0;t<=T;t+=ty)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)"/>`+tx(L-6,Y(t)+4,T>=1200?f1(t/60,0):t,'end');
+  const xs=[0.5,1,2,5,10,20,50].find(x=>xmax/x<=(small?4:7))||100;for(let v=0;v<=xmax;v+=xs)g+=tx(X(v),H-14,f1(v,xs<1?1:0),'middle');
+  g+=tx(W-R,H-1,'dépassement (°C) →','end')+tx(L-6,14,'temps de stabilisation ('+(T>=1200?'min':'s')+')')+tx(W-R,14,'tout en haut = jamais stable','end');
+  g+=`<line x1="${X(S.lim)}" x2="${X(S.lim)}" y1="${top}" y2="${top+ph}" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="7 5"/>`+tx(X(S.lim)+5,top+ph-8,'limite','start','var(--bad)','600');
+  if(tm!==null&&tm<T)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(tm)}" y2="${Y(tm)}" stroke="var(--mute)" stroke-dasharray="2 4"/>`+tx(W-R-4,Y(tm)-5,'limite physique','end');
+  g+=`<path d="${pts.map((p,i)=>(i?'L':'M')+X(p.os).toFixed(1)+' '+Y(p.ts).toFixed(1)).join('')}" fill="none" stroke="var(--ref)" stroke-width="1.5"/>`;
+  for(const p of pts)g+=`<circle cx="${X(p.os)}" cy="${Y(p.ts)}" r="4" fill="${p.os<=S.lim+1e-9&&p.ts!==null?'var(--ok)':'var(--cv)'}"/>`;
+  const lab=(p,t,c)=>{const x=X(p.os),y=Y(p.ts),r=x>W*0.62;return tx(x+(r?-10:10),y+(y<top+20?16:-8),t,r?'end':'start',c,'700')};
+  if(best){g+=`<circle cx="${X(best.os)}" cy="${Y(best.ts)}" r="8" fill="none" stroke="var(--ok)" stroke-width="2.5"/>`;if(!best.cur)g+=lab(best,'plus rapide : '+NAMES[k]+' '+f1(best.v,k==='kp'?2:1)+UN[k],'var(--ok)')}
+  if(cur)g+=`<circle cx="${X(cur.os)}" cy="${Y(cur.ts)}" r="8" fill="none" stroke="var(--ink)" stroke-width="2.5"/>`+lab(cur,'actuel','var(--ink)');
+  s.innerHTML=g}
+ const p0=metrics(sim({...S,noise:0}),S),t=[];
+ if(best){t.push(`<p>En faisant varier <b>${NAMES[k]}</b> seul, le réglage le plus rapide qui reste sous <b>${f1(S.lim)} °C</b> de dépassement est <b>${NAMES[k]} = ${f1(best.v,k==='kp'?2:1)}${UN[k]}</b> : stable en <b>${fs(best.ts)}</b>, pic ${f1(best.os)} °C.</p>`);
+  if(p0.ts!==null&&p0.os>S.lim)t.push(`<p>Le réglage actuel est stable en ${fs(p0.ts)} mais dépasse de ${f1(p0.os)} °C. Respecter l'objectif ${best.ts>=p0.ts?'coûte <b>'+fs(best.ts-p0.ts)+'</b>':'fait même gagner <b>'+fs(p0.ts-best.ts)+'</b> : le dépassement provoquait des oscillations'}.</p>`);
+  else if(p0.ts!==null&&!best.cur)t.push(`<p>Gain possible par rapport au réglage actuel : <b>${fs(Math.max(0,p0.ts-best.ts))}</b>.</p>`);
+  else if(best.cur)t.push('<p>Le réglage actuel est déjà le meilleur de cette série.</p>');
+  if(!best.cur)t.push(`<button id="applyBest">Appliquer ${NAMES[k]} = ${f1(best.v,k==='kp'?2:1)}${UN[k]}</button>`)}
+ else t.push(`<p>Aucune valeur de ${NAMES[k]} ne respecte l'objectif avec les autres paramètres. Essayez un autre paramètre ou la recherche complète.</p>`);
+ $('tradeTxt').innerHTML=t.join('');const ab=$('applyBest');if(ab)ab.onclick=()=>{push();S[k]=best.v;sync()}}
+function optimize(){$('opt').disabled=true;$('optRes').innerHTML='<div class="res"><p>Calcul en cours…</p></div>';setTimeout(()=>{
+ const g=gain();const kc=g?1/g:2,kps=Array.from({length:18},(_,i)=>+(kc*0.05*Math.pow(60,i/17)).toFixed(3)),base=Math.max(3,S.tau,S.th),tis=Array.from({length:16},(_,i)=>+(base*0.3*Math.pow(60,i/15)).toFixed(1)),tds=[0,S.th/8,S.th/4,S.th/2].map(v=>+v.toFixed(1));
+ let b=null;for(const kp of kps)for(const ti of tis)for(const td of tds){const p={...S,kp,ti,td,noise:0},m=metrics(sim(p),p);if(m.tr!==null&&m.ts!==null&&m.os<=S.lim+1e-9&&(!b||m.ts<b.ts-0.25||(Math.abs(m.ts-b.ts)<=0.25&&m.os<b.os)))b={kp,ti,td,ts:m.ts,os:m.os,tr:m.tr}}
+ optBest=b;$('opt').disabled=false;
+ $('optRes').innerHTML=b?`<div class="res"><p><b>Meilleur réglage trouvé sous ${f1(S.lim)} °C</b> (${kps.length*tis.length*tds.length} simulations)</p><p>Kp = ${f1(b.kp,2)} · Ti = ${f1(b.ti,1)} s · Td = ${f1(b.td,1)} s</p><p>Consigne atteinte en ${fs(b.tr)}, stable en ${fs(b.ts)}, pic ${f1(b.os)} °C.</p><button id="applyOpt" class="pri">Appliquer ce réglage</button></div>`:`<div class="res"><p>Aucun réglage testé ne respecte l'objectif. Vérifiez que la consigne est atteignable, ou acceptez un peu plus de dépassement.</p></div>`;
+ const ao=$('applyOpt');if(ao)ao.onclick=()=>{push();Object.assign(S,{kp:b.kp,ti:b.ti,td:b.td});sync()}},30)}
+
+/* ---------- tuning helpers ---------- */
+function gain(){const u=uss(S);if(u===null||u<=0)return null;return Math.sqrt((S.tmax-S.t0)*dfv(u,S.car)*(S.sp-S.t0)/u)} // °C per %, geometric mean of local and average gain
+function simc(k){const g=gain();if(!g){$('gres').innerHTML='<div class="note">Réglage conseillé impossible : la consigne n\'est pas atteignable avec ces paramètres.</div>';return}
+ const th=Math.max(S.th,DT*2),tc=k*th,t1=S.tau+th/3,kp=t1/(g*(tc+th)),ti=Math.min(t1,4*(tc+th));push();
+ Object.assign(S,{kp:+kp.toFixed(2),ti:+Math.max(1,ti).toFixed(1),td:0});
+ $('gres').innerHTML=`<div class="note">Réglage <b>${k===2?'prudent':k===1?'équilibré':'rapide'}</b> appliqué : Kp = ${f1(S.kp,2)}, Ti = ${f1(S.ti,1)} s, Td = 0. Calcul SIMC avec un temps mort de ${f1(S.th,0)} s, une inertie de ${f1(S.tau,0)} s et un gain de boucle de ${f1(g,2)} °C par % d'ouverture (moyenne entre le gain global et le gain autour de la consigne). <button id="undo">Annuler</button></div>`;sync()}
+const GUIDE={
+ dep:[s=>({kp:s.kp*0.8,ti:s.ti>0?s.ti*1.25:s.ti}),'Kp baissé de 20 % et Ti allongé de 25 % : la vanne réagit moins fort et l\'intégrale accumule moins pendant la montée, donc moins de dépassement, au prix d\'un peu de rapidité.'],
+ vite:[s=>({kp:s.kp*1.2,ti:s.ti>0?s.ti*0.85:s.ti}),'Kp augmenté de 20 % et Ti raccourci de 15 % : la vanne s\'ouvre plus fort et rattrape l\'écart plus vite, avec un risque de dépassement.'],
+ osc:[s=>({kp:s.kp*0.6,ti:s.ti>0?s.ti*1.5:s.ti,td:0}),'Kp baissé de 40 %, Ti allongé de 50 % et dérivée coupée : le régulateur est calmé pour ne plus sur-réagir pendant le temps mort.'],
+ ecart:[s=>({ti:s.ti>0?s.ti*0.7:Math.max(5,+(2*(s.th+s.tau)).toFixed(0))}),'Action intégrale renforcée (Ti plus court, ou activée si elle était à 0) : c\'est elle qui efface l\'écart restant.']};
+function push(){hist.push({kp:S.kp,ti:S.ti,td:S.td});if(hist.length>30)hist.shift()}
+$('gbtns').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const [fn,txt]=GUIDE[b.dataset.g];
+ if(b.dataset.g==='ecart'&&S.sp>=S.tmax){$('gres').innerHTML='<div class="note">La consigne est au-dessus de la température max vanne ouverte : aucun réglage ne peut l\'atteindre.</div>';return}
+ push();const n=fn(S);for(const k in n)S[k]=+(+n[k]).toFixed(k==='kp'?2:1);
+ $('gres').innerHTML=`<div class="note">${txt} Nouveau réglage : Kp = ${f1(S.kp,2)}, Ti = ${f1(S.ti,1)} s, Td = ${f1(S.td,1)} s. <button id="undo">Annuler</button></div>`;sync()});
+$('gres').addEventListener('click',e=>{if(e.target.id!=='undo'||!hist.length)return;Object.assign(S,hist.pop());$('gres').innerHTML='<div class="note">Réglage précédent rétabli.</div>';sync()});
+$('simc').addEventListener('click',e=>{const b=e.target.closest('button');if(b)simc(+b.dataset.k)});
+
+/* ---------- sync & events ---------- */
+let editing=null;
+function redraw(){const o=sim(S),m=metrics(o,S);drawMain(o,m);drawTrade()}
+function sync(){
+ for(const k in F){if(F[k].sl)$(k).value=F[k].sl.pos(S[k]);if(k!==editing)$(k+'n').value=S[k]}
+ $('car').value=S.car;$('dOn').checked=S.dOn;$('clear').disabled=!ref;
+ const o=sim(S),m=metrics(o,S);drawMain(o,m);kpis(m);readout(m);drawTrade();
+ try{localStorage.setItem('pidsim',JSON.stringify(S))}catch(e){}}
+function setLoop(i){const l=LOOPS[i];$('loopHint').textContent=l.h;if(l.custom)return;for(const k of ['th','tau','car','up','dn','u0','tmax'])S[k]=l[k];
+ if(l.tau>100)S.dur=Math.max(S.dur,Math.round((l.th+l.tau)*6/60)*60);else if(S.dur>3000)S.dur=600}
+$('loopType').addEventListener('change',e=>{setLoop(+e.target.value);optBest=null;$('optRes').innerHTML='';sync()});
+const custom=()=>{$('loopType').value=LOOPS.length-1;$('loopHint').textContent=LOOPS[LOOPS.length-1].h};
+for(const k in F){
+ if(F[k].sl)$(k).addEventListener('input',e=>{S[k]=F[k].sl.val(+e.target.value);if(F[k].g==='proc'||F[k].g==='act')custom();sync()});
+ const n=$(k+'n');
+ n.addEventListener('input',()=>{const v=parseFloat(n.value.replace(',','.'));if(isFinite(v)&&v>=F[k].min&&v<=F[k].max){S[k]=v;if(F[k].g==='proc'&&k!=='dur'||F[k].g==='act')custom();editing=k;sync();editing=null}});
+ n.addEventListener('change',()=>{let v=parseFloat(n.value.replace(',','.'));if(!isFinite(v))v=S[k];S[k]=Math.min(F[k].max,Math.max(F[k].min,v));sync()})}
+$('car').addEventListener('change',e=>{S.car=e.target.value;custom();sync()});
+$('dOn').addEventListener('change',e=>{S.dOn=e.target.checked;sync()});
+$('freeze').addEventListener('click',()=>{refS={...S};ref=sim(refS);sync()});
+$('clear').addEventListener('click',()=>{ref=null;refS=null;sync()});
+$('sweep').addEventListener('change',drawTrade);$('opt').addEventListener('click',optimize);
+
+/* ---------- glossary ---------- */
+const GL=[
+['Action dérivée (D, Td)','Partie du régulateur qui réagit à la vitesse de variation de la mesure, pour anticiper. Td en secondes ; 0 la désactive. Sensible au bruit.'],
+['Action intégrale (I, Ti)','Partie du régulateur qui accumule l\'écart dans le temps et l\'efface complètement. Ti en secondes : plus il est petit, plus l\'action est forte. 0 la désactive ici.'],
+['Action proportionnelle (P, Kp)','Partie du régulateur qui ouvre la vanne en proportion de l\'écart actuel. Plus Kp est grand, plus la réaction est forte.'],
+['Anti-emballement (anti-windup)','Protection qui bloque l\'intégrale quand la vanne est en butée (0 ou 100 %), pour éviter un gros dépassement ensuite.'],
+['Bande proportionnelle (BP)','Autre façon d\'exprimer le gain, en %, chez certains fabricants : BP ≈ 100 / Kp. Une petite BP = un gain fort.'],
+['Boucle fermée','Montage où la mesure revient au régulateur, qui corrige en permanence l\'action. Contraire : boucle ouverte (commande manuelle, sans retour).'],
+['Bruit de mesure','Petites fluctuations rapides de la mesure, sans lien avec la vraie température. Amplifié par la dérivée.'],
+['Consigne (SP)','Valeur visée, par exemple 85 °C. En anglais : setpoint.'],
+['Constante de temps (τ, inertie)','Temps que met la température, une fois qu\'elle a commencé à réagir, pour faire 63 % du chemin vers sa nouvelle valeur. Grande inertie = boucle lente.'],
+['Courbe de vanne (caractéristique)','Relation entre l\'ouverture de la vanne et l\'effet obtenu. Linéaire, égal pourcentage, ou rapide aux petites ouvertures.'],
+['Dépassement (overshoot)','Quantité dont la mesure passe au-delà de la consigne avant de revenir. Exprimé ici en °C.'],
+['Écart (erreur)','Différence consigne − mesure. C\'est ce que le régulateur cherche à annuler.'],
+['Écart statique','Écart qui reste durablement à la fin. Typique d\'un régulateur P seul ; l\'intégrale l\'annule.'],
+['Gain de la boucle (gain statique)','De combien de °C la température change pour 1 % d\'ouverture de vanne, une fois stabilisée. Il varie avec l\'ouverture.'],
+['Instabilité','Oscillations qui ne s\'amortissent pas, voire grandissent. Signe d\'un réglage beaucoup trop fort.'],
+['Mesure (PV)','Valeur lue par la sonde, ici la température. En anglais : process value.'],
+['Oscillations','Montées et descentes répétées autour de la consigne. Elles viennent souvent d\'un réglage trop nerveux face au temps mort.'],
+['Perturbation','Événement extérieur qui fait bouger la mesure : hausse du débit puisé, baisse de la température du fluide chauffant, etc.'],
+['PI, PID','Régulateur à deux (P + I) ou trois (P + I + D) actions. Le PI est le plus courant pour l\'eau.'],
+['Rampe, vitesse de vanne','Vitesse maximale à laquelle la vanne peut s\'ouvrir ou se fermer, en % par seconde. Un servomoteur de 60 s de course fait environ 1,7 %/s.'],
+['Saturation','Situation où la vanne est en butée (0 ou 100 %) : le régulateur ne peut plus agir davantage.'],
+['Sortie du régulateur (MV, CV)','Commande envoyée à la vanne, en % d\'ouverture.'],
+['SIMC','Méthode de réglage (Skogestad) qui calcule Kp et Ti à partir du temps mort, de l\'inertie et du gain. Les boutons Prudent / Équilibré / Rapide l\'utilisent.'],
+['Temps de stabilisation','Temps au bout duquel la mesure reste durablement dans la tolérance autour de la consigne.'],
+['Temps mort (θ, retard pur)','Délai pendant lequel rien ne se passe sur la mesure après une action, souvent le temps de transport de l\'eau jusqu\'à la sonde. C\'est l\'ennemi n° 1 du réglage.'],
+['Tolérance','Bande autour de la consigne dans laquelle on considère la température correcte, par exemple ± 0,5 °C.']];
+function drawGl(){const q=$('gq').value.trim().toLowerCase();$('gl').innerHTML=GL.filter(([t,d])=>!q||t.toLowerCase().includes(q)||d.toLowerCase().includes(q)).map(([t,d])=>`<dt>${t}</dt><dd>${d}</dd>`).join('')||'<p>Aucun terme trouvé.</p>'}
+$('gq').addEventListener('input',drawGl);drawGl();
+
+/* ---------- init ---------- */
+try{const sv=JSON.parse(localStorage.getItem('pidsim')||'null');if(sv&&typeof sv==='object')for(const k in S)if(k in sv&&typeof sv[k]===typeof S[k])S[k]=sv[k]}catch(e){}
+$('loopType').value=0;$('loopHint').textContent=LOOPS[0].h;
+const ro=new ResizeObserver(redraw);ro.observe($('chart'));ro.observe($('trade'));
+route();sync();
+}
+</script>
+<script>
+// Mode app : enregistre le service worker (fonctionnement hors ligne).
+if('serviceWorker' in navigator){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}
+</script>
+</body>
+</html>
